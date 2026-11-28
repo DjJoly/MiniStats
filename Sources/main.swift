@@ -48,8 +48,18 @@ private func humanBytes(_ b: UInt64) -> String {
 struct ThermalInfo {
     var cpuPackage: Double?
     var cpuCoreMax: Double?
+    var gpu: Double?
     var memory: Double?
     var fanRPM: Double?
+    var isAppleSilicon: Bool = false
+}
+
+/// 运行时检测是否 Apple Silicon（hw.optional.arm64 在 Rosetta 下也返回 1，即按硬件判断）。
+private func isAppleSiliconHardware() -> Bool {
+    var value: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    let status = sysctlbyname("hw.optional.arm64", &value, &size, nil, 0)
+    return status == 0 && value == 1
 }
 
 private final class SMCReader {
@@ -57,6 +67,39 @@ private final class SMCReader {
     private let input = UnsafeMutableRawPointer.allocate(byteCount: 80, alignment: 8)
     private let output = UnsafeMutableRawPointer.allocate(byteCount: 80, alignment: 8)
     private var available: Set<String> = []
+    private let appleSilicon = isAppleSiliconHardware()
+
+    // Intel 平台：传统 SMC 键（sp78/fpe2）
+    private static let intelCPU = ["TC0P", "TC0E", "TC0F", "TC1C", "TC2C", "TC3C", "TC4C", "TC0C", "TC0D"]
+    private static let intelMem = ["TM0P"]
+    private static let intelFan = ["F0Ac", "F1Ac"]
+
+    // Apple Silicon：M1–M6 各代 CPU 核心传感器键（flt，取有效者最大值）
+    private static let armCPU = [
+        // M1
+        "Tp09", "Tp0T", "Tp01", "Tp05", "Tp0D", "Tp0H", "Tp0L", "Tp0P", "Tp0X", "Tp0b",
+        // M2
+        "Tp1h", "Tp1t", "Tp1p", "Tp1l", "Tp0f", "Tp0j",
+        // M3（Tf0x/Tf4x 为性能核，Te0x 为能效核）
+        "Te05", "Te0L", "Te0P", "Te0S", "Tf04", "Tf09", "Tf0A", "Tf0B", "Tf0D", "Tf0E",
+        "Tf44", "Tf49", "Tf4A", "Tf4B", "Tf4D", "Tf4E",
+        // M4
+        "Te09", "Te0H", "Tp0V", "Tp0Y", "Tp0e",
+        // M5
+        "Tp00", "Tp04", "Tp08", "Tp0C", "Tp0G", "Tp0K", "Tp0O", "Tp0R", "Tp0U",
+        "Tp0a", "Tp0d", "Tp0g", "Tp0m", "Tp0p", "Tp0u", "Tp0y",
+        // M6
+        "Tp07", "Tp0I", "Tp0E", "Te07", "Te08", "Te0c", "Te0h", "Te0i",
+    ]
+    // Apple Silicon GPU 传感器键（M3 的 GPU 用 Tf1x/Tf2x）
+    private static let armGPU = [
+        "Tg05", "Tg0D", "Tg0L", "Tg0T", "Tg0f", "Tg0j", "Tg0G", "Tg0H", "Tg1U", "Tg1k",
+        "Tg0K", "Tg0L", "Tg0d", "Tg0e", "Tg0k", "Tg0U", "Tg0X", "Tg0g", "Tg1Y", "Tg1c",
+        "Tg1g", "Tg1e", "Tg0c", "Tg0b", "Tg1d", "Tg07", "Tg1f", "Tg09", "Tg0a", "Tg1h",
+        "Tf14", "Tf18", "Tf19", "Tf1A", "Tf24", "Tf28", "Tf29", "Tf2A",
+    ]
+    private static let armMem = ["Tm02", "Tm06", "Tm08", "Tm09", "Tm0p", "Tm1p", "Tm2p"]
+    private static let armFan = ["F0Ac", "F1Ac"]
 
     init() {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -66,8 +109,9 @@ private final class SMCReader {
         guard kr == kIOReturnSuccess else { return }
 
         // 只在启动时探测一次，之后只读这台机器实际存在的键。
-        let candidates = ["TC0P", "TC0E", "TC0F", "TC1C", "TC2C", "TC3C", "TC4C",
-                          "TC0C", "TC0D", "TM0P", "F0Ac", "F1Ac"]
+        let candidates = appleSilicon
+            ? Self.armCPU + Self.armGPU + Self.armMem + Self.armFan
+            : Self.intelCPU + Self.intelMem + Self.intelFan
         for key in candidates where number(for: key) != nil {
             available.insert(key)
         }
@@ -125,12 +169,23 @@ private final class SMCReader {
 
     func snapshot() -> ThermalInfo {
         func value(_ key: String) -> Double? { available.contains(key) ? number(for: key) : nil }
+        func maxTemp(_ keys: [String]) -> Double? { keys.compactMap { validTemp(value($0)) }.max() }
         var t = ThermalInfo()
-        t.cpuPackage = validTemp(value("TC0P"))
-        t.cpuCoreMax = ["TC0E", "TC0F", "TC1C", "TC2C", "TC3C", "TC4C", "TC0C", "TC0D"]
-            .compactMap { validTemp(value($0)) }.max()
-        t.memory = validTemp(value("TM0P"))
-        t.fanRPM = [value("F0Ac"), value("F1Ac")].compactMap { $0 }.first { $0 > 0 }
+        t.isAppleSilicon = appleSilicon
+        if appleSilicon {
+            // M 芯片：用所有可用 CPU 核心传感器的最大值作为 CPU 温度。
+            // 优先展示核心最大值，cpuPackage 留空，避免菜单里重复显示"封装/核心"。
+            let cpuMax = maxTemp(Self.armCPU)
+            t.cpuCoreMax = cpuMax
+            t.gpu = maxTemp(Self.armGPU)
+            t.memory = maxTemp(Self.armMem)
+        } else {
+            t.cpuPackage = validTemp(value("TC0P"))
+            t.cpuCoreMax = maxTemp(Self.intelCPU)
+            t.memory = validTemp(value("TM0P"))
+        }
+        t.fanRPM = (appleSilicon ? Self.armFan : Self.intelFan)
+            .compactMap { value($0) }.first { $0 > 0 }
         return t
     }
 }
@@ -704,7 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let memFrac = s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0
         let diskFrac = s.diskTotal > 0 ? Double(s.diskUsed) / Double(s.diskTotal) : 0
 
-        // 温度：主值随温度变色，说明里给出封装/核心/风扇
+        // 温度：主值随温度变色，说明里按平台给出封装/核心/GPU/风扇
         let tempValue = t.cpuPackage ?? t.cpuCoreMax
         let tempMain = attributed(tempValue.map { String(format: "%.0f℃", $0) } ?? "--℃",
                                   tempValue.map(temperatureColor) ?? .secondaryLabelColor,
@@ -714,6 +769,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let core = t.cpuCoreMax {
             if !tempDetail.isEmpty { tempDetail += "   " }
             tempDetail += "核心 " + String(format: "%.0f°", core)
+        }
+        if let gpu = t.gpu {
+            if !tempDetail.isEmpty { tempDetail += "   " }
+            tempDetail += "GPU " + String(format: "%.0f°", gpu)
         }
         if let fan = t.fanRPM {
             if !tempDetail.isEmpty { tempDetail += "   " }
@@ -767,7 +826,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func tooltip(for s: Sample) -> String {
-        let temp = s.thermal.cpuPackage.map { String(format: "%.0f°C", $0) } ?? "--"
+        let tv = s.thermal.cpuPackage ?? s.thermal.cpuCoreMax
+        let temp = tv.map { String(format: "%.0f°C", $0) } ?? "--"
         return String(format: "MiniStats · CPU %.0f%% · 内存 %.0f%% · 温度 %@", s.cpuUsage * 100,
                       s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) * 100 : 0, temp)
     }
