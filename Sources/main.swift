@@ -628,6 +628,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(about)
     }
 
+    /// 状态栏字体：9.5pt regular。保持细字重（低调不显粗），字号比 9pt 略大，
+    /// 让笔画占更多像素、抗锯齿后更实更清晰，比加粗字重更贴合细小低调的观感。
+    private func statusFont(_ size: CGFloat = 9.5) -> NSFont {
+        NSFont.systemFont(ofSize: size, weight: .regular)
+    }
+
     /// 状态栏等宽温度字体：避免 70℃/71℃ 宽度不同导致读数左右跳动。
     private func statusTempFont(_ base: NSFont) -> NSFont {
         let d = base.fontDescriptor.addingAttributes([.featureSettings: [[
@@ -640,7 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 状态栏列布局：每列宽度用该列最大参考文本测量并固定，不随实时数值跳动。
     /// 网络列带上 /s 后更长，按参考宽度分配，右侧只留极小边距避免占菜单栏空间。
     private func statusLayout() -> (tabs: [CGFloat], widths: [CGFloat], total: CGFloat) {
-        let f = NSFont.systemFont(ofSize: 9, weight: .regular)
+        let f = statusFont()
         let tf = statusTempFont(f)
         var refs: [(String, String, NSFont)] = []
         // 三列都按两位数上限预留（温度 99℃、CPU/内存 99%）：实际数值就是两位数，
@@ -673,7 +679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 两行菜单栏：上排数值、下排标签，等宽列对齐，字体比单行更小。
     private func statusTitle(_ s: Sample) -> NSAttributedString {
-        let valueFont = NSFont.systemFont(ofSize: 9, weight: .regular)
+        let valueFont = statusFont()
         let labelFont = valueFont
         let tempFont = statusTempFont(valueFont)
         let temp = s.thermal.cpuPackage ?? s.thermal.cpuCoreMax
