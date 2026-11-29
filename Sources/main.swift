@@ -653,7 +653,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var tabs: [CGFloat] = []
         var widths: [CGFloat] = []
         var x: CGFloat = 0
-        let spacing: CGFloat = 5
+        // 列间距：9pt 让温度与 CPU 等相邻列之间有清晰呼吸感，不再挤在一起。
+        let spacing: CGFloat = 9
         for (top, bottom, font) in refs {
             let tw = (top as NSString).size(withAttributes: [.font: font]).width
             let bw = (bottom as NSString).size(withAttributes: [.font: f]).width
