@@ -643,9 +643,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let f = NSFont.systemFont(ofSize: 9, weight: .regular)
         let tf = statusTempFont(f)
         var refs: [(String, String, NSFont)] = []
-        if showTemp { refs.append(("88℃", "温度", tf)) }
-        if showCPU { refs.append(("100%", "CPU", f)) }
-        if showMem { refs.append(("100%", "内存", f)) }
+        // 三列都按两位数上限预留（温度 99℃、CPU/内存 99%）：实际数值就是两位数，
+        // 列宽贴合内容，相邻列间隙才是纯 spacing、视觉上绝对均匀。
+        // 若按三位数 100% 预留，两位数数值右侧会多留约 4.5pt，导致间隙忽大忽小。
+        if showTemp { refs.append(("99℃", "温度", tf)) }
+        if showCPU { refs.append(("99%", "CPU", f)) }
+        if showMem { refs.append(("99%", "内存", f)) }
         // 网络参考按最大可能宽度预留（到 888.8M/s），确保 10.0M/s 等下载速率的 /s 不被裁掉。
         if showNet { refs.append(("↑888.8M/s", "↓888.8M/s", f)) }
         if refs.isEmpty { refs.append(("--", "", f)) }
