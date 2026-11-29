@@ -510,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var showCPU: Bool  { get { displayFlag("showCPU") }  set { setDisplayFlag("showCPU", newValue) } }
     private var showMem: Bool  { get { displayFlag("showMem") }  set { setDisplayFlag("showMem", newValue) } }
     private var showNet: Bool  { get { displayFlag("showNet") }  set { setDisplayFlag("showNet", newValue) } }
+    private var colorTemp: Bool { get { displayFlag("colorTemp") } set { setDisplayFlag("colorTemp", newValue) } }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -615,6 +616,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addToggle("net", label: "网络", initial: showNet) { [weak self] on in
             self?.showNet = on; self?.refresh()
         }
+        addToggle("colorTemp", label: "温度颜色", initial: colorTemp) { [weak self] on in
+            self?.colorTemp = on; self?.refresh()
+        }
 
         menu.addItem(NSMenuItem.separator())
         launchItem = addAction("开机启动", action: #selector(toggleLaunch))
@@ -687,10 +691,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let labelFont = valueFont
         let tempFont = statusTempFont(valueFont)
         let temp = s.thermal.cpuPackage ?? s.thermal.cpuCoreMax
-        let tempColor = temp.map(temperatureColor) ?? .secondaryLabelColor
-        let memFrac = s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0
-
         let plain = NSColor.labelColor
+        // 温度颜色开关关闭时，数值用与普通列一致的黑色
+        let tempColor = colorTemp ? (temp.map(temperatureColor) ?? plain) : plain
+        let memFrac = s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0
         var columns: [(String, String, NSColor)] = []
         if showTemp {
             columns.append((temp.map { String(format: "%.0f℃", $0) } ?? "--℃", "温度", tempColor))
@@ -773,11 +777,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let memFrac = s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0
         let diskFrac = s.diskTotal > 0 ? Double(s.diskUsed) / Double(s.diskTotal) : 0
 
-        // 温度：主值随温度变色，说明里按平台给出封装/核心/GPU/风扇
+        // 温度：菜单里用统一主文字色（不变色），说明里按平台给出封装/核心/GPU/风扇
         let tempValue = t.cpuPackage ?? t.cpuCoreMax
         let tempMain = attributed(tempValue.map { String(format: "%.0f℃", $0) } ?? "--℃",
-                                  tempValue.map(temperatureColor) ?? .secondaryLabelColor,
-                                  menuValueFont)
+                                  .labelColor, menuValueFont)
         var tempDetail = ""
         if let pkg = t.cpuPackage { tempDetail = "封装 " + String(format: "%.0f°", pkg) }
         if let core = t.cpuCoreMax {
@@ -837,6 +840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleViews["cpu"]?.setOn(showCPU)
         toggleViews["memory"]?.setOn(showMem)
         toggleViews["net"]?.setOn(showNet)
+        toggleViews["colorTemp"]?.setOn(colorTemp)
     }
 
     private func tooltip(for s: Sample) -> String {
