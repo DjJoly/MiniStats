@@ -662,7 +662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 若按三位数 100% 预留，两位数数值右侧会多留约 4.5pt，导致间隙忽大忽小。
         if showTemp { refs.append(("99℃", "TMP", f)) }
         if showCPU { refs.append(("99%", "CPU", f)) }
-        if showMem { refs.append(("99%", "内存", f)) }
+        if showMem { refs.append(("99%", "RAM", f)) }
         // 网络参考按最大可能宽度预留（到 888.8M/s），确保 10.0M/s 等下载速率的 /s 不被裁掉。
         if showNet { refs.append(("↑888.8M/s", "↓888.8M/s", f)) }
         if refs.isEmpty { refs.append(("--", "", f)) }
@@ -703,7 +703,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             columns.append((String(format: "%.0f%%", s.cpuUsage * 100), "CPU", plain))
         }
         if showMem {
-            columns.append((String(format: "%.0f%%", memFrac * 100), "内存", plain))
+            columns.append((String(format: "%.0f%%", memFrac * 100), "RAM", plain))
         }
         if showNet {
             columns.append(("↑" + shortRate(s.netOutRate), "↓" + shortRate(s.netInRate), plain))
