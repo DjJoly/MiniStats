@@ -660,7 +660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 三列都按两位数上限预留（温度 99℃、CPU/内存 99%）：实际数值就是两位数，
         // 列宽贴合内容，相邻列间隙才是纯 spacing、视觉上绝对均匀。
         // 若按三位数 100% 预留，两位数数值右侧会多留约 4.5pt，导致间隙忽大忽小。
-        if showTemp { refs.append(("99℃", "温度", tf)) }
+        if showTemp { refs.append(("99℃", "TMP", f)) }
         if showCPU { refs.append(("99%", "CPU", f)) }
         if showMem { refs.append(("99%", "内存", f)) }
         // 网络参考按最大可能宽度预留（到 888.8M/s），确保 10.0M/s 等下载速率的 /s 不被裁掉。
@@ -697,7 +697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let memFrac = s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0
         var columns: [(String, String, NSColor)] = []
         if showTemp {
-            columns.append((temp.map { String(format: "%.0f℃", $0) } ?? "--℃", "温度", tempColor))
+            columns.append((temp.map { String(format: "%.0f℃", $0) } ?? "--℃", "TMP", tempColor))
         }
         if showCPU {
             columns.append((String(format: "%.0f%%", s.cpuUsage * 100), "CPU", plain))
@@ -713,20 +713,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let top = NSMutableAttributedString()
         let bottom = NSMutableAttributedString()
         for (index, (value, label, color)) in columns.enumerated() {
-            var topValue = value
-            var bottomLabel = label
-            if label == "温度" {
-                // 不压缩字形：按固定参考宽度把下排“温度”右移固定量，与上排中心对齐。
-                // 用固定值而非实时温度宽度，避免温度变化时补空格数跟着跳。
-                let labelWidth = (label as NSString).size(withAttributes: [.font: labelFont]).width
-                let referenceWidth = ("88℃" as NSString).size(withAttributes: [.font: tempFont]).width
-                let spaceWidth = (" " as NSString).size(withAttributes: [.font: valueFont]).width
-                if spaceWidth > 0 && referenceWidth > labelWidth {
-                    let pad = Int((((referenceWidth - labelWidth) / 2) / spaceWidth).rounded())
-                    if pad > 0 { bottomLabel = String(repeating: " ", count: pad) + label }
-                }
-            }
-            top.append(attributed(topValue, color, label == "温度" ? tempFont : valueFont))
+            let topValue = value
+            // TMP 与 CPU/内存一致左对齐，不做居中偏移。
+            let bottomLabel = label
+            top.append(attributed(topValue, color, label == "TMP" ? tempFont : valueFont))
             bottom.append(attributed(bottomLabel, color, labelFont))
             if index < columns.count - 1 {
                 top.append(NSAttributedString(string: "\t"))
