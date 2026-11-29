@@ -13,8 +13,8 @@ func drawE(_ px: Int) -> NSBitmapImageRep {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     let s = CGFloat(px)
 
-    // 标准 80%：留 10% 透明边距，符合 Apple App Icon 规范，Finder/启动台视觉大小与其他 App 一致
-    let inset = s * 0.10
+    // 7% 边距：启动台里与系统 App 图标视觉大小一致（10% 偏小、3% 偏大）
+    let inset = s * 0.07
     let scale = (s - inset * 2) / s
     NSGraphicsContext.current?.cgContext.translateBy(x: inset, y: inset)
     NSGraphicsContext.current?.cgContext.scaleBy(x: scale, y: scale)
