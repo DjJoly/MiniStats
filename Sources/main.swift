@@ -335,10 +335,14 @@ private func attributed(_ text: String, _ color: NSColor, _ font: NSFont = monoF
     NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
 }
 
+// 温度配色：绿色 / 黄色（琥珀）压暗一档，避免浅色菜单栏上过于刺眼
+private let tempCoolColor = NSColor(srgbRed: 0.12, green: 0.46, blue: 0.18, alpha: 1)
+private let tempWarmColor = NSColor(srgbRed: 0.66, green: 0.40, blue: 0.02, alpha: 1)
+
 private func temperatureColor(_ t: Double) -> NSColor {
     if t > 85 { return .systemRed }
-    if t > 60 { return .systemOrange }
-    return .systemGreen
+    if t > 60 { return tempWarmColor }
+    return tempCoolColor
 }
 
 // MARK: - 下拉面板样式
